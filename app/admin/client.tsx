@@ -189,7 +189,7 @@ export default function AdminPage() {
       canvas.width = width;
       canvas.height = height;
       const context = canvas.getContext("2d");
-      if (!context) return file;
+      if (!context) { bitmap.close(); bitmap = null; return file; }
       context.drawImage(bitmap, 0, 0, width, height);
       bitmap.close();
       bitmap = null;
