@@ -203,32 +203,9 @@ async function main() {
     try {
       await client.query("begin");
       for (const item of verified) {
-        const oldUrl = item.row.public_url;
-        const mediaUpdate = await client.query(
-          "update public.media set public_url = $1 where id = $2 and public_url = $3",
-          [item.url, item.row.id, oldUrl],
-        );
-        if (mediaUpdate.rowCount !== 1) {
-          throw new Error(`Media record changed during migration; refusing to overwrite: ${item.row.file_path}`);
-        }
-
         await client.query(
-          `update public.articles
-              set featured_image = replace(featured_image, $1, $2),
-                  social_image = replace(social_image, $1, $2),
-                  body_html = replace(body_html, $1, $2)
-            where featured_image like '%' || $1 || '%'
-               or social_image like '%' || $1 || '%'
-               or body_html like '%' || $1 || '%'`,
-          [oldUrl, item.url],
-        );
-        await client.query(
-          "update public.advertisements set image_url = replace(image_url, $1, $2) where image_url like '%' || $1 || '%'",
-          [oldUrl, item.url],
-        );
-        await client.query(
-          "update public.team_members set image_url = replace(image_url, $1, $2) where image_url like '%' || $1 || '%'",
-          [oldUrl, item.url],
+          "select public.migrate_media_url($1::uuid, $2, $3, $4)",
+          [item.row.id, item.row.file_path, item.row.public_url, item.url],
         );
       }
 
