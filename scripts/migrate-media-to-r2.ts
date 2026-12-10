@@ -34,7 +34,8 @@ function required(name: string): string {
 }
 
 function publicUrl(base: string, key: string): string {
-  const normalizedBase = base.replace(/\\/+$/, "");
+  let normalizedBase = base;
+  while (normalizedBase.endsWith("/")) normalizedBase = normalizedBase.slice(0, -1);
   const encodedKey = key.split("/").map(encodeURIComponent).join("/");
   return `${normalizedBase}/${encodedKey}`;
 }
