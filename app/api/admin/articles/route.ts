@@ -35,7 +35,7 @@ export async function POST(request:NextRequest){
  const status=input.status||"draft",scheduledAt=status==="scheduled"?validDate(input.scheduled_for):null;
  const publishedAt=status==="published"?(validDate(input.published_at)||new Date().toISOString()):scheduledAt;
  try{
-  const rows=await queryNeon<{slug:string;category:string;public_path:string|null;published_at:string|Date|null}>(
+  const rows=await queryNeon<{[column:string]:unknown;slug:string;category:string;public_path:string|null;published_at:string|Date|null}>(
    "insert into public.articles (id,title,slug,category,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,status,scheduled_for,published_at,created_by,updated_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17) returning "+fields,
    [randomUUID(),input.title!.trim(),input.slug!.trim().toLowerCase(),input.category?.trim()||"Andaman News",input.author?.trim()||"Dweep Tulika",input.excerpt?.trim()||"",input.body_html,input.featured_image||null,input.featured_image?(input.featured_image_alt?.trim()||input.title!.trim()):null,input.featured_image_caption?.trim()||null,input.seo_title?.trim()||null,input.meta_description?.trim()||input.excerpt?.trim()||null,input.social_image||null,status,scheduledAt,publishedAt,actor.id]
   );
