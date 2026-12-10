@@ -9,14 +9,22 @@ on:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # Build-time-only values. CI uses the static Supabase/legacy data path and
+      # must never receive production database or authentication credentials.
+      CONTENT_DATABASE_PROVIDER: supabase
+      NEON_AUTH_BASE_URL: https://example.invalid/neon-auth
+      NEON_AUTH_COOKIE_SECRET: ci-only-secret-not-valid-for-production-00000000000000000000000000000000
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
       - name: Typecheck, lint and build
         run: npm run check
