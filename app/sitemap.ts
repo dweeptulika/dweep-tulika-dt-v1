@@ -13,7 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/about", priority: 0.5, changeFrequency: "monthly" as const },
     { path: "/contact", priority: 0.4, changeFrequency: "monthly" as const },
     { path: "/advertise", priority: 0.4, changeFrequency: "monthly" as const },
-    ...["andaman-nicobar", "national", "politics", "editorial", "culture", "business", "sports"].map((category) => ({
+    ...["andaman-nicobar", "national", "international-news", "politics", "crime", "education", "editorial", "culture", "business", "sports"].map((category) => ({
       path: `/category/${category}`,
       priority: 0.7,
       changeFrequency: "daily" as const,
