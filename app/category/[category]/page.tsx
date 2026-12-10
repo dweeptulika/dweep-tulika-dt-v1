@@ -42,9 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
   const label = aliases[category] || category.replaceAll("-", " ");
   const categoryTitle = label === "Andaman News" ? "Andaman & Nicobar" : label;
   const title = categoryTitle.toLowerCase().endsWith(" news") ? categoryTitle : `${categoryTitle} News`;
-  const subject = label === "Andaman News" ? "Andaman & Nicobar" : label;
-  const subjectPhrase = subject.toLowerCase().endsWith(" news") ? subject.toLowerCase() : `${subject.toLowerCase()} news`;
-  const description = `Latest ${subjectPhrase}, reports and updates from Dweep Tulika, covering the islands and beyond.`;
+  const description = descriptions[category] || `Latest ${label.toLowerCase()} reports and updates from Dweep Tulika.`;
   return {
     title,
     description,
