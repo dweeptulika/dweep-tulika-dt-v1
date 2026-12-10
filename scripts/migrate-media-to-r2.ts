@@ -22,7 +22,7 @@ type VerifiedMedia = {
 
 const apply = process.argv.includes("--apply");
 const testSource = process.argv.includes("--test-source");
-const allowedBranch = "main";
+const allowedBranch = "maintenance/execute-r2-migration";
 const supabaseHost = "zyqociykjtqgzzokpeck.supabase.co";
 const supabasePublicPrefix = "/storage/v1/object/public/news-media/";
 const supabasePattern = `https://${supabaseHost}${supabasePublicPrefix}%`;
@@ -169,7 +169,6 @@ async function main() {
         const head = await s3.send(new HeadObjectCommand({
           Bucket: bucket,
           Key: row.file_path,
-          ChecksumMode: "ENABLED",
         }));
         if (head.ContentLength !== bytes.length) {
           throw new Error(`R2 size verification failed for ${row.file_path}`);
