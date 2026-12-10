@@ -1,4 +1,5 @@
 name: One-time production R2 media migration
+# Temporary guarded workflow; remove after the verified migration completes.
 
 on:
   push:
