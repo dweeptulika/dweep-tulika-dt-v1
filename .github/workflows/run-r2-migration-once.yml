@@ -4,8 +4,6 @@ name: One-time production R2 media migration
 on:
   push:
     branches: ["main"]
-    paths:
-      - ".github/workflows/run-r2-migration-once.yml"
 
 permissions:
   contents: read
