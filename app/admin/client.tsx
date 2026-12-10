@@ -11,7 +11,7 @@ const categories = ["Andaman News", "National", "International News", "Politics"
 type ArticleStatus = "draft" | "published" | "scheduled";
 type ArticleRow = {
   id: string; title: string; slug: string; category: string; source?: "blogger" | "newsroom"; public_path?: string | null; author: string; excerpt: string;
-  body_html: string; featured_image: string | null; seo_title: string | null;
+  body_html: string; featured_image: string | null; featured_image_alt: string | null; featured_image_caption: string | null; seo_title: string | null;
   meta_description: string | null; social_image: string | null; status: ArticleStatus;
   scheduled_for: string | null; published_at: string | null; updated_at: string;
 };
@@ -98,7 +98,7 @@ export default function AdminPage() {
   const [title, setTitle] = useState(""); const [slug, setSlug] = useState("");
   const [category, setCategory] = useState(categories[0]); const [author, setAuthor] = useState("Dweep Tulika");
   const [excerpt, setExcerpt] = useState(""); const [body, setBody] = useState("");
-  const [featuredImage, setFeaturedImage] = useState(""); const [seoTitle, setSeoTitle] = useState("");
+  const [featuredImage, setFeaturedImage] = useState(""); const [featuredImageAlt, setFeaturedImageAlt] = useState(""); const [featuredImageCaption, setFeaturedImageCaption] = useState(""); const [seoTitle, setSeoTitle] = useState("");
   const [metaDescription, setMetaDescription] = useState(""); const [socialImage, setSocialImage] = useState("");
   const [scheduledFor, setScheduledFor] = useState(""); const [publicationDate, setPublicationDate] = useState(""); const [status, setStatus] = useState<ArticleStatus>("draft");
   const [originalPublishedAt, setOriginalPublishedAt] = useState<string | null>(null);
@@ -148,7 +148,7 @@ export default function AdminPage() {
       const article = result as ArticleRow;
       setEditingId(article.id); setTitle(article.title); setSlug(article.slug); setCategory(article.category);
       setAuthor(article.author || "Dweep Tulika"); setExcerpt(article.excerpt || ""); setBody(article.body_html || "");
-      setFeaturedImage(article.featured_image || ""); setSeoTitle(article.seo_title || article.title);
+      setFeaturedImage(article.featured_image || ""); setFeaturedImageAlt(article.featured_image_alt || article.title); setFeaturedImageCaption(article.featured_image_caption || ""); setSeoTitle(article.seo_title || article.title);
       setMetaDescription(article.meta_description || article.excerpt || ""); setSocialImage(article.social_image || "");
       setScheduledFor(""); setPublicationDate(toLocalDateTimeInput(article.published_at));
       setOriginalPublishedAt(article.published_at); setStatus("published");
@@ -162,13 +162,13 @@ export default function AdminPage() {
 
   function resetEditor() {
     setEditingId(null); setTitle(""); setSlug(""); setCategory(categories[0]); setAuthor("Dweep Tulika");
-    setExcerpt(""); setBody(""); setFeaturedImage(""); setSeoTitle(""); setMetaDescription("");
+    setExcerpt(""); setBody(""); setFeaturedImage(""); setFeaturedImageAlt(""); setFeaturedImageCaption(""); setSeoTitle(""); setMetaDescription("");
     setSocialImage(""); setScheduledFor(""); setPublicationDate(""); setStatus("draft"); setOriginalPublishedAt(null); setMessage("");
   }
 
   function editArticle(article: ArticleRow) {
     setEditingId(article.id); setTitle(article.title); setSlug(article.slug); setCategory(article.category);
-    setAuthor(article.author); setExcerpt(article.excerpt); setBody(article.body_html); setFeaturedImage(article.featured_image || "");
+    setAuthor(article.author); setExcerpt(article.excerpt); setBody(article.body_html); setFeaturedImage(article.featured_image || ""); setFeaturedImageAlt(article.featured_image_alt || article.title); setFeaturedImageCaption(article.featured_image_caption || "");
     setSeoTitle(article.seo_title || ""); setMetaDescription(article.meta_description || "");
     setSocialImage(article.social_image || ""); setScheduledFor(toLocalDateTimeInput(article.scheduled_for));
     setPublicationDate(toLocalDateTimeInput(article.published_at));
@@ -177,21 +177,47 @@ export default function AdminPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function uploadFileToR2(file: File): Promise<string> {
+  async function optimizeImageForUpload(file: File): Promise<File> {
+    if (file.size < 300 * 1024 || typeof createImageBitmap === "undefined") return file;
+    let bitmap: ImageBitmap | null = null;
+    try {
+      bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) { bitmap.close(); bitmap = null; return file; }
+      context.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+      bitmap = null;
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/webp", 0.82));
+      if (!blob || blob.size >= file.size) return file;
+      const baseName = file.name.includes(".") ? file.name.slice(0, file.name.lastIndexOf(".")) : file.name;
+      return new File([blob], baseName + ".webp", { type: "image/webp", lastModified: file.lastModified });
+    } catch {
+      bitmap?.close();
+      return file;
+    }
+  }
+
+  async function uploadFileToR2(file: File, imageAlt?: string): Promise<string> {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       throw new Error("Only JPEG, PNG and WebP images are allowed.");
     }
     if (file.size < 1 || file.size > 10 * 1024 * 1024) {
       throw new Error("Image must be between 1 byte and 10 MB.");
     }
-
+    const uploadFile = await optimizeImageForUpload(file);
     const signResponse = await fetch("/api/admin/media/upload-url", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        fileName: file.name,
-        contentType: file.type,
-        size: file.size,
+        fileName: uploadFile.name,
+        contentType: uploadFile.type,
+        size: uploadFile.size,
       }),
     });
     const signResult = await signResponse.json();
@@ -200,18 +226,19 @@ export default function AdminPage() {
     const uploadResponse = await fetch(signResult.uploadUrl, {
       method: "PUT",
       headers: signResult.headers,
-      body: file,
+      body: uploadFile,
     });
     if (!uploadResponse.ok) {
       throw new Error("Cloudflare R2 rejected the image upload. Please check the bucket CORS configuration and try again.");
     }
 
+    const baseName = uploadFile.name.includes(".") ? uploadFile.name.slice(0, uploadFile.name.lastIndexOf(".")) : uploadFile.name;
     const completeResponse = await fetch("/api/admin/media/complete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         filePath: signResult.filePath,
-        altText: title.trim() || file.name.replace(/\\.[^.]+$/, "").replace(/[_-]+/g, " "),
+        altText: imageAlt?.trim() || title.trim() || baseName.replace(/[_-]+/g, " "),
       }),
     });
     const completeResult = await completeResponse.json();
@@ -231,8 +258,8 @@ export default function AdminPage() {
     setUploading(true);
     setMessage("Uploading image to Cloudflare R2…");
     try {
-      const url = await uploadFileToR2(file);
-      if (kind === "featured") setFeaturedImage(url);
+      const url = await uploadFileToR2(file, kind === "featured" ? (featuredImageAlt || title) : title);
+      if (kind === "featured") { setFeaturedImage(url); if (!featuredImageAlt.trim()) setFeaturedImageAlt(title.trim()); }
       else setSocialImage(url);
       setMessage(kind === "featured" ? "Featured image uploaded successfully." : "Social image uploaded successfully.");
     } catch (error) {
@@ -251,7 +278,7 @@ export default function AdminPage() {
     setUploading(true);
     setMessage("Uploading inline image to Cloudflare R2…");
     try {
-      const url = await uploadFileToR2(file);
+      const url = await uploadFileToR2(file, file.name);
       setMessage("Inline image uploaded. Add alt text and an optional caption.");
       return url;
     } catch (error) {
@@ -276,6 +303,8 @@ export default function AdminPage() {
     const payload = {
       title: title.trim(), slug: finalSlug.toLowerCase(), category, author: author.trim() || "Dweep Tulika",
       excerpt: excerpt.trim(), body_html: body, featured_image: featuredImage || null,
+      featured_image_alt: featuredImage ? (featuredImageAlt.trim() || title.trim()) : null,
+      featured_image_caption: featuredImage ? (featuredImageCaption.trim() || null) : null,
       seo_title: seoTitle.trim() || null, meta_description: metaDescription.trim() || excerpt.trim() || null,
       social_image: socialImage || null, status: requestedStatus, scheduled_for: scheduledAt, published_at: publishedAt,
     };
@@ -345,7 +374,11 @@ export default function AdminPage() {
               <input type="url" value={socialImage} onChange={e => setSocialImage(e.target.value)} placeholder="https://media.dweeptulika.in/..." />
             </label>
           </div>
-          <p className="adminNote">Upload JPEG, PNG or WebP images up to 10 MB. New uploads are stored in Cloudflare R2 and registered in the Neon media library. Existing image URLs remain supported.</p>
+          <div className="adminFormGrid">
+            <label>Featured image alt text<input maxLength={250} value={featuredImageAlt} onChange={e => setFeaturedImageAlt(e.target.value)} placeholder="Describe what is visible in the photograph" /></label>
+            <label>Featured image caption<input maxLength={300} value={featuredImageCaption} onChange={e => setFeaturedImageCaption(e.target.value)} placeholder="Optional caption shown below the image" /></label>
+          </div>
+          <p className="adminNote">JPEG, PNG and WebP images up to 10 MB are resized to 1,920 pixels and compressed in your browser to WebP when that reduces file size. Uploads are stored in Cloudflare R2.</p>
           {featuredImage && (body.includes(featuredImage)
             ? <div className="adminNote">The featured image is already embedded in the article body, so its duplicate preview is hidden. The featured-image metadata is preserved. <button type="button" onClick={() => setFeaturedImage("")}>Remove featured image</button></div>
             : <div className="adminImagePreview"><img src={featuredImage} alt="Selected featured image" /><button type="button" onClick={() => setFeaturedImage("")}>Remove featured image</button></div>)}

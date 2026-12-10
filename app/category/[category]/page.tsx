@@ -17,7 +17,7 @@ const aliases: Record<string, string> = {
   sports: "Sports",
 };
 
-export const revalidate = 0;
+export const revalidate = 60;
 
 const descriptions: Record<string, string> = {
   "andaman-nicobar": "Local reporting on public services, governance, transport, health, education, the environment and community issues across the Andaman & Nicobar Islands.",
@@ -32,9 +32,9 @@ const descriptions: Record<string, string> = {
   sports: "Reports on sporting events, athletes, competitions and community sports from the islands and across India.",
 };
 
-function ArticleImage({ src, title }: { src: string | null; title: string }) {
+function ArticleImage({ src, title, alt }: { src: string | null; title: string; alt?: string | null }) {
   if (!src) return null;
-  return <div className="storyImage"><Image src={src} alt={title} fill sizes="(max-width: 800px) 100vw, 400px" /></div>;
+  return <div className="storyImage"><Image src={src} alt={alt?.trim() || title} fill sizes="(max-width: 800px) 100vw, 400px" /></div>;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ category: string }> }): Promise<Metadata> {
@@ -66,7 +66,7 @@ export default async function Category({ params }: { params: Promise<{ category:
       <div className="grid">
         {items.map((article) => (
           <article className="card" key={article.id}>
-            <ArticleImage src={article.featuredImage} title={article.title} />
+            <ArticleImage src={article.featuredImage} title={article.title} alt={article.featuredImageAlt} />
             <div className="kicker">{article.category || "News"}</div>
             <div className="meta">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(article.publishedAt))}</div>
             <h2><Link href={article.url}>{article.title}</Link></h2>
