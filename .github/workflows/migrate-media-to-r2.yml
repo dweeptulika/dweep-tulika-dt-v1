@@ -1,13 +1,22 @@
 name: Migrate newsroom media to Cloudflare R2
 
 on:
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/migrate-media-to-r2.ts"
+      - ".github/workflows/migrate-media-to-r2.yml"
   workflow_dispatch:
     inputs:
-      apply:
-        description: "Upload all media, verify each object, then update Neon URLs"
+      mode:
+        description: "Choose a safe test, dry run, or actual migration"
         required: true
-        type: boolean
-        default: false
+        type: choice
+        options:
+          - test-source
+          - dry-run
+          - apply
+        default: test-source
 
 permissions:
   contents: read
@@ -18,19 +27,19 @@ concurrency:
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/migration/reversible-backend-adapter'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
-      - name: Check out migration branch
+      - name: Check out main
         uses: actions/checkout@v4
         with:
-          ref: migration/reversible-backend-adapter
+          ref: main
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -44,7 +53,9 @@ jobs:
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
           R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
         run: |
-          if [ "${{ inputs.apply }}" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "${{ inputs.mode }}" = "test-source" ]; then
+            npx tsx scripts/migrate-media-to-r2.ts --test-source
+          elif [ "${{ inputs.mode }}" = "apply" ]; then
             npx tsx scripts/migrate-media-to-r2.ts --apply
           else
             npx tsx scripts/migrate-media-to-r2.ts
