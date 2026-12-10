@@ -23,7 +23,7 @@ export async function PATCH(request:NextRequest,context:{params:Promise<{id:stri
  if(status==="scheduled"&&!scheduledAt)return NextResponse.json({error:"A valid schedule date and time is required."},{status:400});
  const publishedAt=status==="scheduled"?scheduledAt:status==="published"?(iso(input.published_at)||new Date().toISOString()):iso(input.published_at);
  try{
-  const rows=await queryNeon<{slug:string;category:string;public_path:string|null;published_at:string|Date|null}>(
+  const rows=await queryNeon<{[column:string]:unknown;slug:string;category:string;public_path:string|null;published_at:string|Date|null}>(
    "update public.articles set title=$2,slug=$3,category=$4,author=$5,excerpt=$6,body_html=$7,featured_image=$8,featured_image_alt=$9,featured_image_caption=$10,seo_title=$11,meta_description=$12,social_image=$13,status=$14,scheduled_for=$15,published_at=$16,updated_by=$17,updated_at=now() where id=$1 returning "+fields,
    [id,title,slug,input.category?.trim()||"Andaman News",input.author?.trim()||"Dweep Tulika",input.excerpt?.trim()||"",input.body_html,input.featured_image||null,input.featured_image?(input.featured_image_alt?.trim()||title):null,input.featured_image_caption?.trim()||null,input.seo_title?.trim()||null,input.meta_description?.trim()||input.excerpt?.trim()||null,input.social_image||null,status,scheduledAt,publishedAt,actor.id]
   );
