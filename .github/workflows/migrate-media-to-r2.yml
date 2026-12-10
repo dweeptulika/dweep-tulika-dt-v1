@@ -1,18 +1,22 @@
 name: Migrate newsroom media to Cloudflare R2
 
 on:
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/migrate-media-to-r2.ts"
+      - ".github/workflows/migrate-media-to-r2.yml"
   workflow_dispatch:
     inputs:
-      test_source:
-        description: "Download one Supabase image only; no R2 writes or database changes"
+      mode:
+        description: "Choose a safe test, dry run, or actual migration"
         required: true
-        type: boolean
-        default: true
-      apply:
-        description: "Upload and verify remaining Supabase images, then update Neon URLs"
-        required: true
-        type: boolean
-        default: false
+        type: choice
+        options:
+          - test-source
+          - dry-run
+          - apply
+        default: test-source
 
 permissions:
   contents: read
@@ -49,9 +53,9 @@ jobs:
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
           R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
         run: |
-          if [ "${{ inputs.test_source }}" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "${{ inputs.mode }}" = "test-source" ]; then
             npx tsx scripts/migrate-media-to-r2.ts --test-source
-          elif [ "${{ inputs.apply }}" = "true" ]; then
+          elif [ "${{ inputs.mode }}" = "apply" ]; then
             npx tsx scripts/migrate-media-to-r2.ts --apply
           else
             npx tsx scripts/migrate-media-to-r2.ts
