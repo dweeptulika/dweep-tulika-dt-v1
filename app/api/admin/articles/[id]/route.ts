@@ -1,11 +1,12 @@
 import { NextRequest,NextResponse } from "next/server";
 import { requireEditor } from "@/lib/auth/authorization";
 import { queryNeon } from "@/lib/backend/neon";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 type Input={title?:string;slug?:string;category?:string;author?:string;excerpt?:string;body_html?:string;featured_image?:string|null;featured_image_alt?:string|null;featured_image_caption?:string|null;seo_title?:string|null;meta_description?:string|null;social_image?:string|null;status?:"draft"|"published"|"scheduled";scheduled_for?:string|null;published_at?:string|null};
 const fields="id,title,slug,category,source,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,status,scheduled_for,published_at,updated_at";
 function iso(v?:string|null){if(!v)return null;const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString():null;}
 function revalidateEditorialPages(article:{slug:string;category:string;public_path?:string|null;published_at?:string|Date|null}){
+ revalidateTag("published-newsroom-articles", { expire: 0 });
  for(const path of ["/","/archive","/sitemap.xml","/news-sitemap.xml"])revalidatePath(path);
  revalidatePath("/category/[category]","page");
  const date=article.published_at?new Date(article.published_at):new Date();

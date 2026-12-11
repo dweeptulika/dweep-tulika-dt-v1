@@ -7,9 +7,22 @@ let pool: Pool | undefined;
 function getPool(): Pool {
   if (pool) return pool;
 
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
+  const rawConnectionString = process.env.DATABASE_URL;
+  if (!rawConnectionString) {
     throw new Error("DATABASE_URL is required when CONTENT_DATABASE_PROVIDER=neon.");
+  }
+
+  let connectionString: string;
+  try {
+    const parsed = new URL(rawConnectionString);
+    if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+      throw new Error("Unsupported database URL protocol.");
+    }
+    // Make the driver's verified TLS behaviour explicit.
+    parsed.searchParams.set("sslmode", "verify-full");
+    connectionString = parsed.toString();
+  } catch {
+    throw new Error("DATABASE_URL must be a valid PostgreSQL connection URL.");
   }
 
   pool = new Pool({
