@@ -213,8 +213,8 @@ export async function getActiveAdvertisements(placement: Advertisement["placemen
   if (error || !data) return [];
   return data.map((ad) => ({ id: ad.id, name: ad.name, advertiser: ad.advertiser, imageUrl: ad.image_url, targetUrl: ad.target_url, placement: ad.placement }));
 }
-async function fetchPublishedNewsroomArticles(): Promise<PublishedStory[]> {
-  if (isNeonContentDatabase()) {
+async function fetchPublishedNewsroomArticles(provider: "neon" | "supabase"): Promise<PublishedStory[]> {
+  if (provider === "neon") {
     const rows = await queryNeon<DbArticle>(
       `select id, title, slug, category, source, legacy_id, legacy_url, public_path,
               author, excerpt, featured_image, featured_image_alt, featured_image_caption, seo_title, meta_description,
@@ -247,7 +247,7 @@ const getCachedPublishedNewsroomArticles = unstable_cache(
 );
 
 export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> {
-  return getCachedPublishedNewsroomArticles();
+  return getCachedPublishedNewsroomArticles(isNeonContentDatabase() ? "neon" : "supabase");
 }
 
 export function normalizePublicPath(value: string) {
@@ -277,11 +277,11 @@ export async function getAllPublishedArticles(): Promise<PublishedStory[]> {
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
-async function fetchPublishedNewsroomArticleByPath(year: string, month: string, slug: string): Promise<PublishedStory | null> {
+async function fetchPublishedNewsroomArticleByPath(year: string, month: string, slug: string, provider: "neon" | "supabase"): Promise<PublishedStory | null> {
   const normalizedSlug = slug.replace(/\.html$/, "");
   const requestedPath = `/${year}/${month}/${normalizedSlug}.html`;
   const selectFields = "id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at";
-  if (isNeonContentDatabase()) {
+  if (provider === "neon") {
     const pathRows = await queryNeon<DbArticle>(
       `select ${selectFields} from public.articles
        where public_path = $1 and status in ('published', 'scheduled')
@@ -340,7 +340,7 @@ export async function getPublishedNewsroomArticleByPath(
   month: string,
   slug: string,
 ): Promise<PublishedStory | null> {
-  return getCachedPublishedNewsroomArticleByPath(year, month, slug);
+  return getCachedPublishedNewsroomArticleByPath(year, month, slug, isNeonContentDatabase() ? "neon" : "supabase");
 }
 
 export async function findArticleByPath(year: string, month: string, slug: string): Promise<PublishedStory | null> {
