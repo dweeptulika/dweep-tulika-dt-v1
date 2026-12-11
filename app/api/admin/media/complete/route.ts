@@ -109,8 +109,11 @@ export async function POST(request: NextRequest) {
     // Do not delete an R2 object on a database/network failure. In particular,
     // Neon quota errors must not destroy an image that can be registered later.
     console.error("Could not verify or register newsroom R2 image", error);
+    const databaseUnavailable = code === "53000" || code === "57P01" || Boolean(code?.startsWith("08"));
     return NextResponse.json({
-      error: "The image could not be registered. It has been retained in Cloudflare R2; retry registration when the newsroom database is available.",
-    }, { status: 503 });
+      error: databaseUnavailable
+        ? "The newsroom database is temporarily unavailable. The uploaded image has been retained in Cloudflare R2; retry registration later."
+        : "The uploaded image could not be verified or registered. It has not been deleted from Cloudflare R2.",
+    }, { status: databaseUnavailable ? 503 : 500 });
   }
 }
