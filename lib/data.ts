@@ -332,7 +332,7 @@ async function fetchPublishedNewsroomArticleByPath(year: string, month: string, 
 const getCachedPublishedNewsroomArticleByPath = unstable_cache(
   fetchPublishedNewsroomArticleByPath,
   ["published-newsroom-article-by-path-v1"],
-  { revalidate: 3600, tags: ["published-newsroom-articles"] },
+  { revalidate: 300, tags: ["published-newsroom-articles"] },
 );
 
 export async function getPublishedNewsroomArticleByPath(
