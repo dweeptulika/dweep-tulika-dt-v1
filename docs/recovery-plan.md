@@ -1,0 +1,50 @@
+# Dweep Tulika recovery plan: Supabase + R2
+
+## Safety boundary
+
+This branch is a recovery candidate only. Production remains unchanged. Do not merge this branch or change Production environment variables until data reconciliation, Preview verification, authentication approval, and a rollback rehearsal are complete. Do not delete Supabase objects, R2 objects, Neon branches, or database rows during recovery.
+
+## Verified media inventory (2026-12-15)
+
+- Supabase Storage bucket `news-media`: 258 objects.
+- Cloudflare R2 bucket `dweep-tulika-media`: 378 objects, approximately 599.8 MB.
+- All 258 Supabase source objects have matching R2 object keys and sizes; the earlier reconciliation also verified matching ETags.
+- R2 has 120 additional objects not present in the Supabase Storage inventory: 118 under `articles/` and 2 under `preview/`. Their keys/timestamps place them in the later upload period, but their Neon metadata rows must still be reconciled when Neon compute is available.
+- R2 object prefixes currently include 370 article objects, 5 team objects, 1 advertisement object, and 2 preview objects.
+- All 378 listed R2 objects have a one-year immutable Cache-Control policy.
+- Six Supabase Storage objects have no matching `public.media` row; the project migration inventory identifies these as one advertisement image and five team images. They must remain preserved and their record references must be checked.
+- No media object is deleted by this recovery work.
+
+## Data baseline and outstanding reconciliation
+
+The migration notes record that 136 articles, 1 advertisement, 7 categories, 25 article-category links, 7 team members, 2 editorial profiles, and 252 media metadata rows were copied from Supabase to Neon on 2026-11-15, with article-row and article-HTML hashes matching at that point.
+
+That historical parity does not prove current parity. Neon-era edits, new articles, media records, scheduled posts, and metadata created after that date must be exported and compared before Supabase can become the live database. Neon compute is currently restricted after the free network-transfer allowance was exceeded; do not wake Production compute to attempt reads. Reconcile the Neon database after its quota resets or after a verified export becomes available.
+
+## Target runtime design
+
+- Supabase: relational newsroom data and (subject to explicit approval) existing Supabase Auth identities.
+- Cloudflare R2: all public newsroom image delivery and new image uploads.
+- Neon: retain as an untouched recovery copy until reconciliation and rollback are complete.
+- Public pages: use cached summary queries that omit `body_html`; fetch the full HTML for one article only on its detail page.
+- Cache article listings for 5 minutes and article details for 15 minutes; invalidate tagged caches after editorial changes. Cache advertisements for 5 minutes and team profiles for 10 minutes.
+- Rewrite only the exact legacy Supabase public Storage URL prefix to the same object key on `https://media.dweeptulika.in` at read/render time. Do not rewrite unrelated external URLs or modify database rows as part of public rendering.
+- Preserve existing R2 object keys and one-year immutable cache headers.
+
+## Quota model
+
+- Supabase Free: 5 GB uncached egress + 5 GB cached egress per organization/month; 500 MB database size and 1 GB file storage per project.
+- Cloudflare R2 Standard Free: 10 GB-month storage, 1 million Class A operations, 10 million Class B operations, and free internet egress.
+- Neon Free: 5 GB public network transfer per project/month. The inspected project recorded approximately 5.705 GB for the current period, above the allowance.
+
+The current R2 inventory uses approximately 0.60 GB of its 10 GB-month allowance (about 6%), leaving roughly 9.4 GB of headroom. This is storage headroom, not an unlimited object-operation allowance.
+
+## Required gates before Production
+
+1. Reconcile all R2 objects with Neon media rows and every article, advertisement, and team image reference.
+2. Export Neon data and compare it against Supabase by primary key and content hash; report new, changed, missing, and conflicting rows.
+3. Obtain explicit approval before applying any Neon-to-Supabase data changes.
+4. Finish Supabase Auth/admin CRUD recovery only after the user explicitly approves the login provider change.
+5. Verify public page parity, every image URL, article publishing/scheduling, role permissions, media upload registration, and rollback in Preview.
+6. Confirm current Supabase egress usage and R2 storage/operation headroom before any cutover.
+7. Obtain explicit approval for the Production cutover. Keep the Neon project and original Supabase Storage objects intact afterward until the rollback window is closed.
