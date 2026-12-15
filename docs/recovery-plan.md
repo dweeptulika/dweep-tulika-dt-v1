@@ -46,7 +46,7 @@ The current R2 inventory uses approximately 0.60 GB of its 10 GB-month allowance
 - Supabase uncached egress: target below 3.5 GB/month; investigate at 3.5 GB and reduce nonessential queries/increase cache windows before 4.25 GB.
 - Supabase cached egress: target below 1 GB/month after all public image URLs are served from R2; investigate any sustained increase because it may indicate remaining Supabase Storage delivery.
 - R2 storage: warning at 8 GB; stop adding duplicate variants and review image sizes before 9 GB.
-- R2 Class A and Class B operations: warning at 80% of the free monthly allowances (800,000 writes/list operations and 8 million reads).
+- R2 Class A and Class B operations: warning at 80% of the free monthly allowances (800,000 Class A operations and 8 million Class B operations).
 - Do not send production traffic back to Neon while its transfer quota is exhausted; keep it untouched until the data export/reconciliation plan is approved.
 
 ## Image-quality strategy
