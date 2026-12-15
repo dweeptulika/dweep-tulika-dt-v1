@@ -1,5 +1,6 @@
 import { NextRequest,NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { revalidateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth/authorization";
 import { queryNeon } from "@/lib/backend/neon";
 type Input={name?:string;designation?:string;department?:string;biography?:string;tagline?:string|null;image_url?:string|null;sort_order?:number;is_active?:boolean};
@@ -10,5 +11,6 @@ export async function GET(){const {response}=await requireAdmin();if(response)re
 export async function POST(request:NextRequest){
  const {actor,response}=await requireAdmin();if(response||!actor)return response;const input=await request.json() as Input,error=validate(input);if(error)return NextResponse.json({error},{status:400});
  const rows=await queryNeon("insert into public.team_members (id,name,designation,department,biography,tagline,image_url,sort_order,is_active,created_by,updated_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) returning "+fields,[randomUUID(),input.name!.trim(),input.designation!.trim(),input.department?.trim()||"Editorial",input.biography||"",input.tagline?.trim()||null,input.image_url||null,Number(input.sort_order??100),input.is_active??true,actor.id]);
+ revalidateTag("team-members", { expire: 0 });
  return NextResponse.json(rows[0],{status:201});
 }
