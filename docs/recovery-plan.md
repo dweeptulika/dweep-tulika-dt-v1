@@ -39,7 +39,22 @@ The current Supabase table inventory is: articles 136 (135 published, 1 draft), 
 - Cloudflare R2 Standard Free: 10 GB-month storage, 1 million Class A operations, 10 million Class B operations, and free internet egress.
 - Neon Free: 5 GB public network transfer per project/month. The inspected project recorded approximately 5.705 GB for the current period, above the allowance.
 
-The current R2 inventory uses approximately 0.60 GB of its 10 GB-month allowance (about 6%), leaving roughly 9.4 GB of headroom. This is storage headroom, not an unlimited object-operation allowance.
+The current R2 inventory uses approximately 0.60 GB of its 10 GB-month allowance (about 6%), leaving roughly 9.4 GB of headroom. At the current average object size (about 1.59 MB), that is approximately 5,900 additional objects before the 10 GB storage limit, assuming the same average size. This is storage headroom, not an unlimited object-operation allowance.
+
+## Operating guardrails
+
+- Supabase uncached egress: target below 3.5 GB/month; investigate at 3.5 GB and reduce nonessential queries/increase cache windows before 4.25 GB.
+- Supabase cached egress: target below 1 GB/month after all public image URLs are served from R2; investigate any sustained increase because it may indicate remaining Supabase Storage delivery.
+- R2 storage: warning at 8 GB; stop adding duplicate variants and review image sizes before 9 GB.
+- R2 Class A and Class B operations: warning at 80% of the free monthly allowances (800,000 writes/list operations and 8 million reads).
+- Do not send production traffic back to Neon while its transfer quota is exhausted; keep it untouched until the data export/reconciliation plan is approved.
+
+## Image-quality strategy
+
+- The deployed upload code currently attempts a 1,920-pixel maximum WebP at quality 82 for large images when the result is smaller. It does not retain a separate original file.
+- The current 378-object R2 inventory contains 193 objects larger than 1 MB and 80 larger than 3 MB; the largest is about 5.12 MB. This is a performance opportunity, not a reason to destructively recompress the archive.
+- Before changing the upload pipeline or batch-processing existing objects, test representative press photographs, faces, banners, and text-heavy graphics. For newspaper print use, preserve a high-resolution original or archive copy; a 1,920-pixel web image should not be treated as the print master.
+- Any optimized derivatives must use new R2 keys and be tested before public references are switched. Keep original R2 objects untouched.
 
 ## Supabase row-level security check
 
