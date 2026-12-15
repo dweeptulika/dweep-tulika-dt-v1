@@ -27,8 +27,9 @@ function validate(input:ArticleInput){
 }
 export async function GET(){
  const {response}=await requireEditor();if(response)return response;
- const rows=await queryNeon("select "+fields+" from public.articles order by updated_at desc");
- return NextResponse.json(rows,{headers:{"Cache-Control":"private, no-store"}});
+ type ArticleAdminRow = { [column: string]: unknown; featured_image: string | null; social_image: string | null; body_html: string | null };
+ const rows=await queryNeon<ArticleAdminRow>("select "+fields+" from public.articles order by updated_at desc");
+ return NextResponse.json(rows.map((row) => ({ ...row, featured_image: rewriteSupabaseStorageUrl(row.featured_image), social_image: rewriteSupabaseStorageUrl(row.social_image), body_html: rewriteSupabaseStorageUrlsInHtml(row.body_html || "") })),{headers:{"Cache-Control":"private, no-store"}});
 }
 export async function POST(request:NextRequest){
  const {actor,response}=await requireEditor();if(response||!actor)return response;
