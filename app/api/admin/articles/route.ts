@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { requireEditor } from "@/lib/auth/authorization";
 import { queryNeon } from "@/lib/backend/neon";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { rewriteSupabaseStorageUrl, rewriteSupabaseStorageUrlsInHtml } from "@/lib/media/public-url";
 type ArticleStatus="draft"|"published"|"scheduled";
 type ArticleInput={title?:string;slug?:string;category?:string;author?:string;excerpt?:string;body_html?:string;featured_image?:string|null;featured_image_alt?:string|null;featured_image_caption?:string|null;seo_title?:string|null;meta_description?:string|null;social_image?:string|null;status?:ArticleStatus;scheduled_for?:string|null;published_at?:string|null};
 const fields="id,title,slug,category,source,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,status,scheduled_for,published_at,updated_at";
