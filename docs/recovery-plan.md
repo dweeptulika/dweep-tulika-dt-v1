@@ -21,7 +21,7 @@ This branch is a recovery candidate only. Production remains unchanged. Do not m
 
 The migration notes record that 136 articles, 1 advertisement, 7 categories, 25 article-category links, 7 team members, 2 editorial profiles, and 252 media metadata rows were copied from Supabase to Neon on 2026-11-15, with article-row and article-HTML hashes matching at that point.
 
-That historical parity does not prove current parity. Neon-era edits, new articles, media records, scheduled posts, and metadata created after that date must be exported and compared before Supabase can become the live database. Neon compute is currently restricted after the free network-transfer allowance was exceeded; do not wake Production compute to attempt reads. Reconcile the Neon database after its quota resets or after a verified export becomes available.
+The current Supabase table inventory is: articles 136 (135 published, 1 draft), media metadata 252, advertisements 1 (0 currently active to anonymous readers), categories 7, article-category links 25, article redirects 0, team members 7, and editorial profiles 2; Supabase Auth contains 3 users, of whom 2 have editorial profiles. That historical parity does not prove current parity. Neon-era edits, new articles, media records, scheduled posts, and metadata created after that date must be exported and compared before Supabase can become the live database. Neon compute is currently restricted after the free network-transfer allowance was exceeded; do not wake Production compute to attempt reads. Reconcile the Neon database after its quota resets or after a verified export becomes available.
 
 ## Target runtime design
 
@@ -29,7 +29,7 @@ That historical parity does not prove current parity. Neon-era edits, new articl
 - Cloudflare R2: all public newsroom image delivery and new image uploads.
 - Neon: retain as an untouched recovery copy until reconciliation and rollback are complete.
 - Public pages: use cached summary queries that omit `body_html`; fetch the full HTML for one article only on its detail page.
-- Cache article listings for 10 minutes and article details for 15 minutes; invalidate tagged caches after editorial changes. Cache advertisements for 5 minutes and team profiles for 10 minutes.
+- Cache article listings for 10 minutes and article details for 15 minutes. Based on the current 135 published rows, the lean listing payload is about 125 KB and the full 135-row payload is about 1.07 MB. If every article detail were fetched once per 15-minute window for a full month and the listing refreshed every 10 minutes, the conservative estimate is about 3.63 GB of uncached egress; actual usage should be lower because only accessed article keys revalidate. This leaves about 1.37 GB of the 5 GB uncached allowance for other traffic under that stress scenario. Invalidate tagged caches after editorial changes; invalidate tagged caches after editorial changes. Cache advertisements for 5 minutes and team profiles for 10 minutes.
 - Rewrite only the exact legacy Supabase public Storage URL prefix to the same object key on `https://media.dweeptulika.in` at read/render time. Do not rewrite unrelated external URLs or modify database rows as part of public rendering.
 - Preserve existing R2 object keys and one-year immutable cache headers.
 
