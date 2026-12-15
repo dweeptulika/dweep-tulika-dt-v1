@@ -13,6 +13,8 @@ This branch is a recovery candidate only. Production remains unchanged. Do not m
 - R2 object prefixes currently include 370 article objects, 5 team objects, 1 advertisement object, and 2 preview objects.
 - All 378 listed R2 objects have a one-year immutable Cache-Control policy.
 - Six Supabase Storage objects have no matching `public.media` row; the project migration inventory identifies these as one advertisement image and five team images. They must remain preserved and their record references must be checked.
+- Current Supabase image-reference audit: 134 featured-image references, 6 social-image references, 40 article-body image references, 1 advertisement image reference, and 5 team image references; zero references point to a missing object in the Supabase Storage bucket. All corresponding source objects are present in R2.
+- R2 custom domain `media.dweeptulika.in` is enabled with active SSL and ownership. Zone cache level is `aggressive`, Development Mode is off, and there are no Page Rules. Live `CF-Cache-Status: HIT` has not yet been independently measured.
 - No media object is deleted by this recovery work.
 
 ## Data baseline and outstanding reconciliation
@@ -33,7 +35,7 @@ That historical parity does not prove current parity. Neon-era edits, new articl
 
 ## Quota model
 
-- Supabase Free: 5 GB uncached egress + 5 GB cached egress per organization/month; 500 MB database size and 1 GB file storage per project.
+- Supabase Free: 5 GB uncached egress + 5 GB cached egress per organization/month; 500 MB database size and 1 GB file storage per project. The last reported cached-egress reading was 13.945 GB against 5 GB; current month-to-date egress was not available through the project connector.
 - Cloudflare R2 Standard Free: 10 GB-month storage, 1 million Class A operations, 10 million Class B operations, and free internet egress.
 - Neon Free: 5 GB public network transfer per project/month. The inspected project recorded approximately 5.705 GB for the current period, above the allowance.
 
