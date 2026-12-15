@@ -51,6 +51,25 @@ export async function POST(request: NextRequest) {
 
   const client = createR2Client(config);
   try {
+    // Make completion idempotent. A retry must never delete an image that is
+    // already registered and may already be referenced by a published story.
+    const existing = await queryNeon<{
+      id: string;
+      file_path: string;
+      public_url: string;
+      alt_text: string | null;
+      created_at: string | Date;
+    }>(
+      "select id,file_path,public_url,alt_text,created_at from public.media where file_path=$1 limit 1",
+      [filePath],
+    );
+    if (existing[0]) {
+      return NextResponse.json(existing[0], {
+        status: 200,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+
     const head = await client.send(new HeadObjectCommand({ Bucket: config.bucketName, Key: filePath }));
     const contentType = head.ContentType as NewsroomImageType;
     if (!Object.prototype.hasOwnProperty.call(NEWSROOM_IMAGE_TYPES, contentType)) {
@@ -81,11 +100,20 @@ export async function POST(request: NextRequest) {
     );
     return NextResponse.json(rows[0], { status: 201, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    await client.send(new DeleteObjectCommand({ Bucket: config.bucketName, Key: filePath })).catch(() => undefined);
-    if ((error as { code?: string }).code === "23505") {
+    const code = (error as { code?: string }).code;
+    if (code === "23505") {
+      // A concurrent completion may have inserted the same path after the
+      // idempotency check. Keep the R2 object; it may now be in use.
       return NextResponse.json({ error: "This image has already been added to the newsroom media library." }, { status: 409 });
     }
+    // Do not delete an R2 object on a database/network failure. In particular,
+    // Neon quota errors must not destroy an image that can be registered later.
     console.error("Could not verify or register newsroom R2 image", error);
-    return NextResponse.json({ error: "The image uploaded but could not be registered in the newsroom media library." }, { status: 500 });
+    const databaseUnavailable = code === "53000" || code === "57P01" || Boolean(code?.startsWith("08"));
+    return NextResponse.json({
+      error: databaseUnavailable
+        ? "The newsroom database is temporarily unavailable. The uploaded image has been retained in Cloudflare R2; retry registration later."
+        : "The uploaded image could not be verified or registered. It has not been deleted from Cloudflare R2.",
+    }, { status: databaseUnavailable ? 503 : 500 });
   }
 }
