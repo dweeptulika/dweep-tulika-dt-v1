@@ -27,7 +27,7 @@ That historical parity does not prove current parity. Neon-era edits, new articl
 - Cloudflare R2: all public newsroom image delivery and new image uploads.
 - Neon: retain as an untouched recovery copy until reconciliation and rollback are complete.
 - Public pages: use cached summary queries that omit `body_html`; fetch the full HTML for one article only on its detail page.
-- Cache article listings for 5 minutes and article details for 15 minutes; invalidate tagged caches after editorial changes. Cache advertisements for 5 minutes and team profiles for 10 minutes.
+- Cache article listings for 10 minutes and article details for 15 minutes; invalidate tagged caches after editorial changes. Cache advertisements for 5 minutes and team profiles for 10 minutes.
 - Rewrite only the exact legacy Supabase public Storage URL prefix to the same object key on `https://media.dweeptulika.in` at read/render time. Do not rewrite unrelated external URLs or modify database rows as part of public rendering.
 - Preserve existing R2 object keys and one-year immutable cache headers.
 
@@ -38,6 +38,11 @@ That historical parity does not prove current parity. Neon-era edits, new articl
 - Neon Free: 5 GB public network transfer per project/month. The inspected project recorded approximately 5.705 GB for the current period, above the allowance.
 
 The current R2 inventory uses approximately 0.60 GB of its 10 GB-month allowance (about 6%), leaving roughly 9.4 GB of headroom. This is storage headroom, not an unlimited object-operation allowance.
+
+## Supabase row-level security check
+
+- Current Supabase policies allow anonymous reads of published articles, active advertisements, and active team members.
+- The public article policy does not currently allow due scheduled articles. There are no scheduled rows in the inspected Supabase dataset at present (135 published, 1 draft), but the newsroom query supports scheduled publishing. A policy-only migration is included at `supabase/migrations/20261215_allow_due_scheduled_articles_public_read.sql`; it is not applied to the live project.
 
 ## Required gates before Production
 
