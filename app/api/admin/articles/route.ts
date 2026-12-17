@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { requireEditor } from "@/lib/auth/authorization";
-import { queryNeon } from "@/lib/backend/neon";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { rewriteSupabaseStorageUrl, rewriteSupabaseStorageUrlsInHtml } from "@/lib/media/public-url";
 type ArticleStatus="draft"|"published"|"scheduled";
@@ -26,23 +25,29 @@ function validate(input:ArticleInput){
  return null;
 }
 export async function GET(){
- const {response}=await requireEditor();if(response)return response;
+ const {response,supabase}=await requireEditor();if(response)return response;
  type ArticleAdminRow = { [column: string]: unknown; featured_image: string | null; social_image: string | null; body_html: string | null };
- const rows=await queryNeon<ArticleAdminRow>("select "+fields+" from public.articles order by updated_at desc");
- return NextResponse.json(rows.map((row) => ({ ...row, featured_image: rewriteSupabaseStorageUrl(row.featured_image), social_image: rewriteSupabaseStorageUrl(row.social_image), body_html: rewriteSupabaseStorageUrlsInHtml(row.body_html || "") })),{headers:{"Cache-Control":"private, no-store"}});
+ const {data:rows,error}=await supabase.from("articles").select(fields).order("updated_at",{ascending:false});
+ if(error){console.error("Supabase article list failed",error);return NextResponse.json({error:"Could not load newsroom articles."},{status:503});}
+ return NextResponse.json((rows||[]).map((row) => ({ ...row, featured_image: rewriteSupabaseStorageUrl(row.featured_image), social_image: rewriteSupabaseStorageUrl(row.social_image), body_html: rewriteSupabaseStorageUrlsInHtml(row.body_html || "") })),{headers:{"Cache-Control":"private, no-store"}});
 }
 export async function POST(request:NextRequest){
- const {actor,response}=await requireEditor();if(response||!actor)return response;
+ const {actor,response,supabase}=await requireEditor();if(response||!actor)return response;
  const input=await request.json() as ArticleInput;const error=validate(input);
  if(error)return NextResponse.json({error},{status:400});
  const status=input.status||"draft",scheduledAt=status==="scheduled"?validDate(input.scheduled_for):null;
  const publishedAt=status==="published"?(validDate(input.published_at)||new Date().toISOString()):scheduledAt;
  try{
-  const rows=await queryNeon<{[column:string]:unknown;slug:string;category:string;public_path:string|null;published_at:string|Date|null}>(
-   "insert into public.articles (id,title,slug,category,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,status,scheduled_for,published_at,created_by,updated_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17) returning "+fields,
-   [randomUUID(),input.title!.trim(),input.slug!.trim().toLowerCase(),input.category?.trim()||"Andaman News",input.author?.trim()||"Dweep Tulika",input.excerpt?.trim()||"",input.body_html,input.featured_image||null,input.featured_image?(input.featured_image_alt?.trim()||input.title!.trim()):null,input.featured_image_caption?.trim()||null,input.seo_title?.trim()||null,input.meta_description?.trim()||input.excerpt?.trim()||null,input.social_image||null,status,scheduledAt,publishedAt,actor.id]
-  );
-  revalidateEditorialPages(rows[0]);
-  return NextResponse.json(rows[0],{status:201});
- }catch(e){if((e as {code?:string}).code==="23505")return NextResponse.json({error:"That article slug is already in use."},{status:409});console.error("Neon article insert failed",e);return NextResponse.json({error:"Could not save the article."},{status:500});}
+  const {data:row,error:insertError}=await supabase.from("articles").insert({
+   id:randomUUID(),title:input.title!.trim(),slug:input.slug!.trim().toLowerCase(),category:input.category?.trim()||"Andaman News",
+   source:"newsroom",author:input.author?.trim()||"Dweep Tulika",excerpt:input.excerpt?.trim()||"",body_html:input.body_html!,
+   featured_image:input.featured_image||null,featured_image_alt:input.featured_image?(input.featured_image_alt?.trim()||input.title!.trim()):null,
+   featured_image_caption:input.featured_image_caption?.trim()||null,seo_title:input.seo_title?.trim()||null,
+   meta_description:input.meta_description?.trim()||input.excerpt?.trim()||null,social_image:input.social_image||null,
+   status,scheduled_for:scheduledAt,published_at:publishedAt,created_by:actor.id,updated_by:actor.id,
+  }).select(fields).single();
+  if(insertError)throw insertError;
+  revalidateEditorialPages(row);
+  return NextResponse.json(row,{status:201});
+ }catch(e){if((e as {code?:string}).code==="23505")return NextResponse.json({error:"That article slug is already in use."},{status:409});console.error("Supabase article insert failed",e);return NextResponse.json({error:"Could not save the article."},{status:500});}
 }
