@@ -1,6 +1,5 @@
 import "server-only";
-import { createNeonAuth } from "@neondatabase/auth/next/server";
-export const auth = createNeonAuth({
-  baseUrl: process.env.NEON_AUTH_BASE_URL!,
-  cookies: { secret: process.env.NEON_AUTH_COOKIE_SECRET!, sessionDataTtl: 60 },
-});
+import { createClient } from "@/lib/supabase/server";
+
+// Backwards-compatible server auth entry point for any remaining callers.
+export const getAuthClient = createClient;
