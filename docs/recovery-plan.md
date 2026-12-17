@@ -61,6 +61,15 @@ The current R2 inventory uses approximately 0.60 GB of its 10 GB-month allowance
 - Current Supabase policies allow anonymous reads of published articles, active advertisements, and active team members.
 - The public article policy does not currently allow due scheduled articles. There are no scheduled rows in the inspected Supabase dataset at present (135 published, 1 draft), but the newsroom query supports scheduled publishing. A policy-only migration is included at `supabase/migrations/20261215_allow_due_scheduled_articles_public_read.sql`; it is not applied to the live project.
 
+## Authentication and newsroom API recovery (implemented on this branch)
+
+- The newsroom login, logout, password reset, server authorization helper, and Next.js proxy now use Supabase Auth with cookie-backed `@supabase/ssr` sessions.
+- The two existing editorial profile UUIDs match two confirmed Supabase Auth user UUIDs. The remaining Auth user has no editorial profile and is denied newsroom access by the authorization helper.
+- Read-only RLS impersonation checks (transaction rolled back) confirmed that both the admin and editor identity can read their own profile, articles, advertisements, and media rows. The team API still requires the admin role in application authorization and is additionally restricted by the team table's admin-only RLS policy.
+- Article, advertisement, team-member, legacy article adoption, and media-registration admin APIs now use the cookie-authenticated Supabase client; no admin API on this branch should require Neon SQL for those operations.
+- Existing passwords were not read or changed. The password-reset flow uses Supabase's reset email and PKCE callback; the project's allowed redirect URL list still needs to be verified for the Production domain before cutover. No reset email has been sent during development.
+- The `@neondatabase/auth` package remains in package dependencies for now, but its handler route and active login integrations have been removed from this branch. It can be removed with a lockfile regeneration in a later cleanup after recovery is proven.
+
 ## Required gates before Production
 
 1. Reconcile all R2 objects with Neon media rows and every article, advertisement, and team image reference.
