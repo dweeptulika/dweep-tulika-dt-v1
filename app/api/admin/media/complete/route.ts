@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextRequest, NextResponse } from "next/server";
 import { requireEditor } from "@/lib/auth/authorization";
-import { queryNeon } from "@/lib/backend/neon";
 import {
   createR2Client,
   getNewsroomUploadPrefix,
@@ -21,7 +20,7 @@ type CompleteRequest = {
 };
 
 export async function POST(request: NextRequest) {
-  const { actor, response } = await requireEditor();
+  const { actor, response, supabase } = await requireEditor();
   if (response || !actor) return response;
 
   let input: CompleteRequest;
@@ -53,20 +52,12 @@ export async function POST(request: NextRequest) {
   try {
     // Make completion idempotent. A retry must never delete an image that is
     // already registered and may already be referenced by a published story.
-    const existing = await queryNeon<{
-      id: string;
-      file_path: string;
-      public_url: string;
-      alt_text: string | null;
-      created_at: string | Date;
-    }>(
-      "select id,file_path,public_url,alt_text,created_at from public.media where file_path=$1 limit 1",
-      [filePath],
-    );
-    if (existing[0]) {
-      return NextResponse.json(existing[0], {
-        status: 200,
-        headers: { "Cache-Control": "private, no-store" },
+    const {data:existing,error:lookupError}=await supabase.from("media").select("id,file_path,public_url,alt_text,created_at").eq("file_path",filePath).maybeSingle();
+    if(lookupError)throw lookupError;
+    if(existing){
+      return NextResponse.json(existing,{
+        status:200,
+        headers:{"Cache-Control":"private, no-store"},
       });
     }
 
@@ -94,11 +85,11 @@ export async function POST(request: NextRequest) {
     }
 
     const publicUrl = `${config.publicBaseUrl}/${filePath.split("/").map(encodeURIComponent).join("/")}`;
-    const rows = await queryNeon(
-      "insert into public.media (id,file_path,public_url,alt_text,caption,uploaded_by) values ($1,$2,$3,$4,'',$5) returning id,file_path,public_url,alt_text,created_at",
-      [randomUUID(), filePath, publicUrl, altText, actor.id],
-    );
-    return NextResponse.json(rows[0], { status: 201, headers: { "Cache-Control": "private, no-store" } });
+    const {data:row,error:insertError}=await supabase.from("media").insert({
+      id:randomUUID(),file_path:filePath,public_url:publicUrl,alt_text:altText,caption:"",uploaded_by:actor.id,
+    }).select("id,file_path,public_url,alt_text,created_at").single();
+    if(insertError)throw insertError;
+    return NextResponse.json(row,{status:201,headers:{"Cache-Control":"private, no-store"}});
   } catch (error) {
     const code = (error as { code?: string }).code;
     if (code === "23505") {
@@ -109,7 +100,7 @@ export async function POST(request: NextRequest) {
     // Do not delete an R2 object on a database/network failure. In particular,
     // Neon quota errors must not destroy an image that can be registered later.
     console.error("Could not verify or register newsroom R2 image", error);
-    const databaseUnavailable = code === "53000" || code === "57P01" || Boolean(code?.startsWith("08"));
+    const databaseUnavailable = code === "53000" || code === "57P01" || Boolean(code?.startsWith("08")) || Boolean(code?.startsWith("PGRST"));
     return NextResponse.json({
       error: databaseUnavailable
         ? "The newsroom database is temporarily unavailable. The uploaded image has been retained in Cloudflare R2; retry registration later."
