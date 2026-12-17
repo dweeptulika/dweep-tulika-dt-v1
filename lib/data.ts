@@ -1,6 +1,8 @@
 import articles from "@/data/articles.json";
 import pages from "@/data/pages.json";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { unstable_cache } from "next/cache";
+import { rewriteSupabaseStorageUrl, rewriteSupabaseStorageUrlsInHtml } from "@/lib/media/public-url";
 import { isNeonContentDatabase, queryNeon } from "@/lib/backend/neon";
 
 export type Article = typeof articles[number];
@@ -70,7 +72,7 @@ type DbArticle = {
   public_path?: string | null;
   author: string;
   excerpt: string;
-  body_html: string;
+  body_html?: string | null;
   featured_image: string | null;
   featured_image_alt: string | null;
   featured_image_caption: string | null;
@@ -80,6 +82,13 @@ type DbArticle = {
   meta_description: string | null;
   social_image: string | null;
 };
+
+type DbArticleSummary = Pick<
+  DbArticle,
+  "id" | "title" | "slug" | "category" | "source" | "public_path" |
+  "author" | "excerpt" | "featured_image" | "featured_image_alt" |
+  "published_at" | "updated_at"
+>;
 
 function publicSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -132,8 +141,8 @@ function mapDbArticle(article: DbArticle): PublishedStory {
     category,
     author: article.author,
     excerpt: article.excerpt || "",
-    bodyHtml: article.body_html || "",
-    featuredImage: article.featured_image,
+    bodyHtml: rewriteSupabaseStorageUrlsInHtml(article.body_html || ""),
+    featuredImage: rewriteSupabaseStorageUrl(article.featured_image),
     featuredImageAlt: article.featured_image_alt,
     featuredImageCaption: article.featured_image_caption,
     publishedAt: databaseDateToIso(article.published_at),
@@ -142,7 +151,29 @@ function mapDbArticle(article: DbArticle): PublishedStory {
     labels: [category],
     seoTitle: article.seo_title,
     metaDescription: article.meta_description,
-    socialImage: article.social_image,
+    socialImage: rewriteSupabaseStorageUrl(article.social_image),
+  };
+}
+
+
+function mapDbArticleSummary(article: DbArticleSummary): PublishedStory {
+  const category = canonicalCategory([article.category], article.title);
+  return {
+    source: article.source === "blogger" ? "blogger" : "newsroom",
+    id: `${article.source === "blogger" ? "blogger" : "newsroom"}-${article.id}`,
+    title: article.title,
+    slug: article.slug,
+    category,
+    author: article.author,
+    excerpt: article.excerpt || "",
+    bodyHtml: "",
+    featuredImage: rewriteSupabaseStorageUrl(article.featured_image),
+    featuredImageAlt: article.featured_image_alt,
+    featuredImageCaption: null,
+    publishedAt: databaseDateToIso(article.published_at),
+    updatedAt: databaseDateToIso(article.updated_at),
+    url: newsroomUrl(article),
+    labels: [category],
   };
 }
 
@@ -177,8 +208,11 @@ export type Advertisement = {
   placement: "homepage" | "article" | "sidebar";
 };
 
-export async function getActiveAdvertisements(placement: Advertisement["placement"]): Promise<Advertisement[]> {
-  if (isNeonContentDatabase()) {
+async function fetchActiveAdvertisements(
+  placement: Advertisement["placement"],
+  provider: "neon" | "supabase",
+): Promise<Advertisement[]> {
+  if (provider === "neon") {
     type NeonAdvertisement = {
       id: string; name: string; advertiser: string; image_url: string;
       target_url: string | null; placement: Advertisement["placement"];
@@ -194,7 +228,8 @@ export async function getActiveAdvertisements(placement: Advertisement["placemen
     );
     return rows.map((ad) => ({
       id: ad.id, name: ad.name, advertiser: ad.advertiser,
-      imageUrl: ad.image_url, targetUrl: ad.target_url, placement: ad.placement,
+      imageUrl: rewriteSupabaseStorageUrl(ad.image_url) || ad.image_url,
+      targetUrl: ad.target_url, placement: ad.placement,
     }));
   }
 
@@ -210,33 +245,104 @@ export async function getActiveAdvertisements(placement: Advertisement["placemen
     .or("ends_at.is.null,ends_at.gte." + now)
     .order("created_at", { ascending: false });
   if (error || !data) return [];
-  return data.map((ad) => ({ id: ad.id, name: ad.name, advertiser: ad.advertiser, imageUrl: ad.image_url, targetUrl: ad.target_url, placement: ad.placement }));
+  return data.map((ad) => ({
+    id: ad.id, name: ad.name, advertiser: ad.advertiser,
+    imageUrl: rewriteSupabaseStorageUrl(ad.image_url) || ad.image_url,
+    targetUrl: ad.target_url, placement: ad.placement,
+  }));
 }
-export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> {
-  if (isNeonContentDatabase()) {
-    const rows = await queryNeon<DbArticle>(
-      `select id, title, slug, category, source, legacy_id, legacy_url, public_path,
-              author, excerpt, body_html, featured_image, featured_image_alt, featured_image_caption, seo_title, meta_description,
-              social_image, published_at, updated_at
+
+const getCachedActiveAdvertisements = unstable_cache(
+  fetchActiveAdvertisements,
+  ["active-advertisements-v1"],
+  { revalidate: 300, tags: ["advertisements"] },
+);
+
+export async function getActiveAdvertisements(placement: Advertisement["placement"]): Promise<Advertisement[]> {
+  return getCachedActiveAdvertisements(placement, isNeonContentDatabase() ? "neon" : "supabase");
+}
+
+export type ActiveTeamMember = {
+  name: string;
+  designation: string;
+  department?: string | null;
+  biography: string;
+  tagline: string | null;
+  image_url: string | null;
+};
+
+async function fetchActiveTeamMembers(provider: "neon" | "supabase"): Promise<ActiveTeamMember[]> {
+  if (provider === "neon") {
+    const rows = await queryNeon<ActiveTeamMember>(
+      `select name, designation, department, biography, tagline, image_url
+       from public.team_members
+       where is_active = true
+       order by sort_order asc, created_at asc`,
+    );
+    return rows.map((member) => ({
+      ...member,
+      image_url: rewriteSupabaseStorageUrl(member.image_url),
+    }));
+  }
+
+  const supabase = publicSupabase();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("team_members")
+    .select("name,designation,department,biography,tagline,image_url")
+    .eq("is_active", true)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error || !data) return [];
+  return (data as ActiveTeamMember[]).map((member) => ({
+    ...member,
+    image_url: rewriteSupabaseStorageUrl(member.image_url),
+  }));
+}
+
+const getCachedActiveTeamMembers = unstable_cache(
+  fetchActiveTeamMembers,
+  ["active-team-members-v1"],
+  { revalidate: 600, tags: ["team-members"] },
+);
+
+export async function getActiveTeamMembers(): Promise<ActiveTeamMember[]> {
+  return getCachedActiveTeamMembers(isNeonContentDatabase() ? "neon" : "supabase");
+}
+async function fetchPublishedNewsroomArticles(provider: "neon" | "supabase"): Promise<PublishedStory[]> {
+  if (provider === "neon") {
+    const rows = await queryNeon<DbArticleSummary>(
+      `select id, title, slug, category, source, public_path, author, excerpt,
+              featured_image, featured_image_alt, published_at, updated_at
        from public.articles
        where status in ('published', 'scheduled')
          and published_at is not null and published_at <= now()
        order by published_at desc`,
     );
-    return rows.map(mapDbArticle);
+    return rows.map(mapDbArticleSummary);
   }
 
   const supabase = publicSupabase();
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("articles")
-    .select("id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at")
+    .select("id,title,slug,category,source,public_path,author,excerpt,featured_image,featured_image_alt,published_at,updated_at")
     .in("status", ["published", "scheduled"])
     .not("published_at", "is", null)
     .lte("published_at", new Date().toISOString())
     .order("published_at", { ascending: false });
   if (error || !data) return [];
-  return (data as DbArticle[]).map(mapDbArticle);
+  return (data as DbArticleSummary[]).map(mapDbArticleSummary);
+}
+
+const getCachedPublishedNewsroomArticles = unstable_cache(
+  fetchPublishedNewsroomArticles,
+  ["published-newsroom-articles-v1"],
+  { revalidate: 600, tags: ["published-newsroom-articles"] },
+);
+
+export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> {
+  return getCachedPublishedNewsroomArticles(isNeonContentDatabase() ? "neon" : "supabase");
 }
 
 export function normalizePublicPath(value: string) {
@@ -266,11 +372,11 @@ export async function getAllPublishedArticles(): Promise<PublishedStory[]> {
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
-export async function getPublishedNewsroomArticleByPath(year: string, month: string, slug: string): Promise<PublishedStory | null> {
+async function fetchPublishedNewsroomArticleByPath(year: string, month: string, slug: string, provider: "neon" | "supabase"): Promise<PublishedStory | null> {
   const normalizedSlug = slug.replace(/\.html$/, "");
   const requestedPath = `/${year}/${month}/${normalizedSlug}.html`;
   const selectFields = "id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at";
-  if (isNeonContentDatabase()) {
+  if (provider === "neon") {
     const pathRows = await queryNeon<DbArticle>(
       `select ${selectFields} from public.articles
        where public_path = $1 and status in ('published', 'scheduled')
@@ -316,6 +422,20 @@ export async function getPublishedNewsroomArticleByPath(year: string, month: str
   const article = mapDbArticle(data as DbArticle);
   if (normalizePublicPath(article.url) !== normalizePublicPath(requestedPath)) return null;
   return article;
+}
+
+const getCachedPublishedNewsroomArticleByPath = unstable_cache(
+  fetchPublishedNewsroomArticleByPath,
+  ["published-newsroom-article-by-path-v1"],
+  { revalidate: 900, tags: ["published-newsroom-articles"] },
+);
+
+export async function getPublishedNewsroomArticleByPath(
+  year: string,
+  month: string,
+  slug: string,
+): Promise<PublishedStory | null> {
+  return getCachedPublishedNewsroomArticleByPath(year, month, slug, isNeonContentDatabase() ? "neon" : "supabase");
 }
 
 export async function findArticleByPath(year: string, month: string, slug: string): Promise<PublishedStory | null> {

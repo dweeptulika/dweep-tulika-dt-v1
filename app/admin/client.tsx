@@ -106,8 +106,8 @@ export default function AdminPage() {
 
 
   useEffect(() => {
-    authClient.getSession().then(({ data }) => {
-      if (!data?.session) router.replace("/admin/login");
+    authClient.auth.getUser().then(({ data, error }) => {
+      if (error || !data?.user) router.replace("/admin/login");
       else { setSessionReady(true); void loadArticles(); }
     }).catch(() => router.replace("/admin/login"));
   }, [router]);
