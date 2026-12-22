@@ -4,15 +4,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { articleJsonLd, breadcrumbJsonLd, canonicalSiteUrl } from "@/lib/seo";
 import { AdSlot } from "@/components/AdSlot";
-import { findArticleByPath, getPublishedArticleRouteRecords, categoryPath } from "@/lib/data";
+import { findArticleByPath, categoryPath } from "@/lib/data";
 import { sanitizeArticleHtml } from "@/lib/security";
 
 export const revalidate = 60;
-
-export async function generateStaticParams() {
-  const routes = await getPublishedArticleRouteRecords();
-  return routes.map((article) => { const m = article.url.match(/^\/(\d{4})\/(\d{2})\/(.+)\.html$/); return m ? { year: m[1], month: m[2], slug: m[3] } : null; }).filter(Boolean) as {year:string;month:string;slug:string}[];
-}
 
 export async function generateMetadata({ params }: { params: Promise<{year:string;month:string;slug:string}> }): Promise<Metadata> {
   const p=await params; const article=await findArticleByPath(p.year,p.month,p.slug);
