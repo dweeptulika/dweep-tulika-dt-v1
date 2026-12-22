@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { getAllPublishedArticles } from "@/lib/data";
+import { getLatestPublishedArticles, getPublishedNewsDatesForMonth, searchPublishedArticles } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Search", description: "Search Dweep Tulika news and reports.", alternates: { canonical: "/search" }, robots: { index: false, follow: true } };
 
@@ -35,16 +35,16 @@ function buildCalendar(month: string) {
 export default async function Search({ searchParams }: { searchParams: Promise<{ q?: string; date?: string; month?: string }> }) {
   const { q = "", date = "", month } = await searchParams;
   const query = q.trim().toLowerCase();
-  const articles = await getAllPublishedArticles();
-  const newest = articles[0]?.publishedAt || new Date().toISOString();
+  const latest = await getLatestPublishedArticles(1);
+  const newest = latest[0]?.publishedAt || new Date().toISOString();
   const selectedMonth = /^\d{4}-\d{2}$/.test(month || "") ? month! : monthKey(newest);
   const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
 
-  const matching = articles.filter((article) => {
-    const text = [article.title, article.excerpt, article.author, article.category, ...article.labels].join(" ").toLowerCase();
-    return (!query || text.includes(query)) && (!selectedDate || isoDate(article.publishedAt) === selectedDate);
-  });
-  const datesWithNews = new Set(articles.filter((a) => monthKey(a.publishedAt) === selectedMonth).map((a) => isoDate(a.publishedAt)));
+  const [matching, datesInMonth] = await Promise.all([
+    searchPublishedArticles(query, selectedDate),
+    getPublishedNewsDatesForMonth(selectedMonth),
+  ]);
+  const datesWithNews = new Set(datesInMonth);
   const cells = buildCalendar(selectedMonth);
   const previousMonth = shiftMonth(selectedMonth, -1);
   const nextMonth = shiftMonth(selectedMonth, 1);
