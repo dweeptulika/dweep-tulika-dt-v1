@@ -298,7 +298,7 @@ export async function getPublishedNewsroomArticleByPath(year: string, month: str
   const supabase = publicSupabase();
   if (!supabase) return null;
   const { data: pathMatch } = await supabase
-    .from("articles").select(selectFields)
+    .from("articles").select("id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at")
     .eq("public_path", requestedPath)
     .in("status", ["published", "scheduled"])
     .not("published_at", "is", null)
@@ -307,7 +307,7 @@ export async function getPublishedNewsroomArticleByPath(year: string, month: str
   if (pathMatch) return mapDbArticle(pathMatch as DbArticle);
 
   const { data, error } = await supabase
-    .from("articles").select(selectFields)
+    .from("articles").select("id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at")
     .eq("slug", normalizedSlug)
     .in("status", ["published", "scheduled"])
     .not("published_at", "is", null)
