@@ -281,6 +281,49 @@ export async function getPublishedArticleRouteRecords(): Promise<PublishedArticl
   );
 }
 
+export async function getPublishedArticlesSince(cutoffIso: string): Promise<PublishedStory[]> {
+  let newsroom: PublishedStory[] = [];
+  if (isNeonContentDatabase()) {
+    const rows = await queryNeon<DbArticle>(
+      `select ${PUBLIC_ARTICLE_SELECT_FIELDS}
+       from public.articles
+       where status in ('published', 'scheduled')
+         and published_at is not null
+         and published_at <= now()
+         and published_at >= $1
+       order by published_at desc
+       limit 1000`,
+      [cutoffIso],
+    );
+    newsroom = rows.map(mapDbArticle);
+  } else {
+    const supabase = publicSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("articles")
+        .select(PUBLIC_ARTICLE_SELECT_FIELDS)
+        .in("status", ["published", "scheduled"])
+        .not("published_at", "is", null)
+        .gte("published_at", cutoffIso)
+        .lte("published_at", new Date().toISOString())
+        .order("published_at", { ascending: false })
+        .limit(1000);
+      if (!error && data) newsroom = (data as DbArticle[]).map(mapDbArticle);
+    }
+  }
+  const byPath = new Map<string, PublishedStory>();
+  for (const article of newsroom) byPath.set(normalizePublicPath(article.url), article);
+  for (const article of liveArticles) {
+    const legacy = mapLegacyArticle(article);
+    if (Date.parse(legacy.publishedAt) < Date.parse(cutoffIso)) continue;
+    const path = normalizePublicPath(legacy.url);
+    if (!byPath.has(path)) byPath.set(path, legacy);
+  }
+  return [...byPath.values()]
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .slice(0, 1000);
+}
+
 export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> {
   if (isNeonContentDatabase()) {
     const rows = await queryNeon<DbArticle>(
