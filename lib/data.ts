@@ -240,6 +240,57 @@ export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> 
   return (data as DbArticle[]).map(mapDbArticle);
 }
 
+export async function getPublishedArticlesByCategory(category: string): Promise<PublishedStory[]> {
+  const canonical = CANONICAL_CATEGORIES.find(
+    (value) => normalizeLabel(value) === normalizeLabel(category),
+  ) || category;
+  const aliases = (CATEGORY_ALIASES[canonical] || [canonical]).map(normalizeLabel);
+  let newsroom: PublishedStory[] = [];
+
+  if (isNeonContentDatabase()) {
+    const rows = await queryNeon<DbArticle>(
+      `select ${PUBLIC_ARTICLE_SELECT_FIELDS}
+       from public.articles
+       where status in ('published', 'scheduled')
+         and published_at is not null and published_at <= now()
+         and lower(trim(category)) = any($1::text[])
+       order by published_at desc`,
+      [aliases],
+    );
+    newsroom = rows.map(mapDbArticle);
+  } else {
+    const supabase = publicSupabase();
+    if (supabase) {
+      const filters = aliases.map((value) => `category.ilike.${value}`).join(",");
+      const { data, error } = await supabase
+        .from("articles")
+        .select(PUBLIC_ARTICLE_SELECT_FIELDS)
+        .in("status", ["published", "scheduled"])
+        .not("published_at", "is", null)
+        .lte("published_at", new Date().toISOString())
+        .or(filters)
+        .order("published_at", { ascending: false });
+      if (!error && data) newsroom = (data as DbArticle[]).map(mapDbArticle);
+    }
+  }
+
+  const newsroomByPath = new Map<string, PublishedStory>();
+  for (const article of newsroom) {
+    if (article.category.toLowerCase() !== canonical.toLowerCase()) continue;
+    const path = normalizePublicPath(article.url);
+    if (!newsroomByPath.has(path)) newsroomByPath.set(path, article);
+  }
+  const adoptedPaths = new Set(newsroomByPath.keys());
+  const blogger = liveArticles
+    .map(mapLegacyArticle)
+    .filter((article) =>
+      article.category.toLowerCase() === canonical.toLowerCase() &&
+      !adoptedPaths.has(normalizePublicPath(article.url)),
+    );
+  return [...newsroomByPath.values(), ...blogger]
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+}
+
 export async function getLatestPublishedArticles(limit = 18): Promise<PublishedStory[]> {
   const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
   let newsroom: PublishedStory[] = [];
