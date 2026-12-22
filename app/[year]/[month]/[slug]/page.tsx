@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { articleJsonLd, breadcrumbJsonLd, canonicalSiteUrl } from "@/lib/seo";
 import { AdSlot } from "@/components/AdSlot";
 import { findArticleByPath, categoryPath } from "@/lib/data";
+
+const getArticleByPath = cache(findArticleByPath);
 import { sanitizeArticleHtml } from "@/lib/security";
 
 export const revalidate = 60;
+export const dynamic = "force-static";
 
 export async function generateMetadata({ params }: { params: Promise<{year:string;month:string;slug:string}> }): Promise<Metadata> {
-  const p=await params; const article=await findArticleByPath(p.year,p.month,p.slug);
+  const p=await params; const article=await getArticleByPath(p.year,p.month,p.slug);
   if(!article) return {};
   const description = article.metaDescription?.trim() || article.excerpt?.trim() || `Read ${article.title} on Dweep Tulika, covering news and public affairs from the Andaman & Nicobar Islands.`;
   const rawTitle = article.seoTitle?.trim() || article.title;
