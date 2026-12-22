@@ -291,6 +291,124 @@ export async function getPublishedArticlesByCategory(category: string): Promise<
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
+export async function searchPublishedArticles(query: string, date: string): Promise<PublishedStory[]> {
+  const term = query.trim();
+  let newsroom: PublishedStory[] = [];
+
+  if (isNeonContentDatabase()) {
+    const rows = await queryNeon<DbArticle>(
+      `select ${PUBLIC_ARTICLE_SELECT_FIELDS}
+       from public.articles
+       where status in ('published', 'scheduled')
+         and published_at is not null and published_at <= now()
+         and (
+           $1 = '' or title ilike ('%' || $1 || '%')
+           or coalesce(excerpt, '') ilike ('%' || $1 || '%')
+           or coalesce(author, '') ilike ('%' || $1 || '%')
+           or coalesce(category, '') ilike ('%' || $1 || '%')
+         )
+         and (
+           $2 = '' or (
+             published_at >= $2::date
+             and published_at < ($2::date + interval '1 day')
+           )
+         )
+       order by published_at desc`,
+      [term, date],
+    );
+    newsroom = rows.map(mapDbArticle);
+  } else {
+    const supabase = publicSupabase();
+    if (supabase) {
+      let request = supabase
+        .from("articles")
+        .select(PUBLIC_ARTICLE_SELECT_FIELDS)
+        .in("status", ["published", "scheduled"])
+        .not("published_at", "is", null)
+        .lte("published_at", new Date().toISOString());
+      if (term) {
+        const safeTerm = term.replace(/[%,()]/g, " ").trim();
+        if (safeTerm) request = request.or(
+          `title.ilike.%${safeTerm}%,excerpt.ilike.%${safeTerm}%,author.ilike.%${safeTerm}%,category.ilike.%${safeTerm}%`,
+        );
+      }
+      if (date) {
+        request = request
+          .gte("published_at", `${date}T00:00:00.000Z`)
+          .lt("published_at", new Date(new Date(`${date}T00:00:00.000Z`).getTime() + 86400000).toISOString());
+      }
+      const { data, error } = await request.order("published_at", { ascending: false });
+      if (!error && data) newsroom = (data as DbArticle[]).map(mapDbArticle);
+    }
+  }
+
+  const newsroomByPath = new Map<string, PublishedStory>();
+  for (const article of newsroom) {
+    const path = normalizePublicPath(article.url);
+    if (!newsroomByPath.has(path)) newsroomByPath.set(path, article);
+  }
+  const adoptedPaths = new Set(newsroomByPath.keys());
+  const blogger = liveArticles
+    .map(mapLegacyArticle)
+    .filter((article) => {
+      if (adoptedPaths.has(normalizePublicPath(article.url))) return false;
+      if (date && isoDateForData(article.publishedAt) !== date) return false;
+      if (!term) return true;
+      const haystack = [article.title, article.excerpt, article.author, article.category, ...article.labels]
+        .join(" ").toLowerCase();
+      return haystack.includes(term.toLowerCase());
+    });
+  return [...newsroomByPath.values(), ...blogger]
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+}
+
+function isoDateForData(value: string) {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+}
+
+export async function getPublishedNewsDatesForMonth(month: string): Promise<string[]> {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const start = new Date(Date.UTC(year, monthNumber - 1, 1));
+  const end = new Date(Date.UTC(year, monthNumber, 1));
+  const startIso = start.toISOString();
+  const endIso = end.toISOString();
+  let dates = new Set<string>();
+
+  if (isNeonContentDatabase()) {
+    const rows = await queryNeon<{ published_date: string | Date }>(
+      `select distinct (published_at at time zone 'UTC')::date as published_date
+       from public.articles
+       where status in ('published', 'scheduled')
+         and published_at is not null and published_at <= now()
+         and published_at >= $1 and published_at < $2`,
+      [startIso, endIso],
+    );
+    for (const row of rows) dates.add(isoDateForData(String(row.published_date).slice(0, 10)));
+  } else {
+    const supabase = publicSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("articles")
+        .select("published_at")
+        .in("status", ["published", "scheduled"])
+        .not("published_at", "is", null)
+        .gte("published_at", startIso)
+        .lt("published_at", endIso)
+        .lte("published_at", new Date().toISOString());
+      if (!error && data) {
+        for (const row of data) dates.add(isoDateForData(row.published_at));
+      }
+    }
+  }
+
+  for (const article of liveArticles) {
+    const storyDate = isoDateForData(article.published);
+    if (storyDate.startsWith(month + "-")) dates.add(storyDate);
+  }
+  return [...dates].sort();
+}
+
 export async function getLatestPublishedArticles(limit = 18): Promise<PublishedStory[]> {
   const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
   let newsroom: PublishedStory[] = [];
