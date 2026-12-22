@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
+import { unstable_cache } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
 import { getLatestPublishedArticles, getPublishedNewsDatesForMonth, searchPublishedArticles } from "@/lib/data";
+
+const getCachedLatest = unstable_cache(getLatestPublishedArticles, ["search-latest"], { revalidate: 60 });
+const getCachedSearch = unstable_cache(searchPublishedArticles, ["search-results"], { revalidate: 60 });
+const getCachedMonthDates = unstable_cache(getPublishedNewsDatesForMonth, ["search-month-dates"], { revalidate: 300 });
 
 export const metadata: Metadata = { title: "Search", description: "Search Dweep Tulika news and reports.", alternates: { canonical: "/search" }, robots: { index: false, follow: true } };
 
@@ -35,14 +40,14 @@ function buildCalendar(month: string) {
 export default async function Search({ searchParams }: { searchParams: Promise<{ q?: string; date?: string; month?: string }> }) {
   const { q = "", date = "", month } = await searchParams;
   const query = q.trim().toLowerCase();
-  const latest = await getLatestPublishedArticles(1);
+  const latest = await getCachedLatest(1);
   const newest = latest[0]?.publishedAt || new Date().toISOString();
   const selectedMonth = /^\d{4}-\d{2}$/.test(month || "") ? month! : monthKey(newest);
   const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
 
   const [matching, datesInMonth] = await Promise.all([
-    searchPublishedArticles(query, selectedDate),
-    getPublishedNewsDatesForMonth(selectedMonth),
+    getCachedSearch(query, selectedDate),
+    getCachedMonthDates(selectedMonth),
   ]);
   const datesWithNews = new Set(datesInMonth);
   const cells = buildCalendar(selectedMonth);
