@@ -402,7 +402,9 @@ export async function getPublishedArticlesByCategory(category: string): Promise<
 
 export async function searchPublishedArticles(query: string, date: string): Promise<PublishedStory[]> {
   const term = query.trim();
-  if (!term && !date) return [];
+  // Treat search operators as ordinary punctuation, not SQL/PostgREST wildcards.
+  const safeTerm = term.replace(/[%,()_]/g, " ").trim();
+  if (!safeTerm && !date) return [];
   let newsroom: PublishedStory[] = [];
 
   if (isNeonContentDatabase()) {
@@ -424,7 +426,7 @@ export async function searchPublishedArticles(query: string, date: string): Prom
            )
          )
        order by published_at desc`,
-      [term, date],
+      [safeTerm, date],
     );
     newsroom = rows.map(mapDbArticle);
   } else {
@@ -436,9 +438,8 @@ export async function searchPublishedArticles(query: string, date: string): Prom
         .in("status", ["published", "scheduled"])
         .not("published_at", "is", null)
         .lte("published_at", new Date().toISOString());
-      if (term) {
-        const safeTerm = term.replace(/[%,()]/g, " ").trim();
-        if (safeTerm) request = request.or(
+      if (safeTerm) {
+        request = request.or(
           `title.ilike.%${safeTerm}%,excerpt.ilike.%${safeTerm}%,author.ilike.%${safeTerm}%,category.ilike.%${safeTerm}%`,
         );
       }
@@ -463,10 +464,10 @@ export async function searchPublishedArticles(query: string, date: string): Prom
     .filter((article) => {
       if (adoptedPaths.has(normalizePublicPath(article.url))) return false;
       if (date && isoDateForData(article.publishedAt) !== date) return false;
-      if (!term) return true;
+      if (!safeTerm) return true;
       const haystack = [article.title, article.excerpt, article.author, article.category, ...article.labels]
         .join(" ").toLowerCase();
-      return haystack.includes(term.toLowerCase());
+      return haystack.includes(safeTerm.toLowerCase());
     });
   return [...newsroomByPath.values(), ...blogger]
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
