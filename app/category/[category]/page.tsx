@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { SITE_URL } from "@/lib/seo";
-import { getAllPublishedArticles } from "@/lib/data";
+import { getPublishedArticlesByCategory } from "@/lib/data";
 
 const aliases: Record<string, string> = {
   "andaman-nicobar": "Andaman News",
@@ -55,8 +55,7 @@ export function generateStaticParams() { return Object.keys(aliases).map((catego
 export default async function Category({ params }: { params: Promise<{ category: string }> }) {
   const { category } = await params;
   const label = aliases[category] || category.replaceAll("-", " ");
-  const articles = await getAllPublishedArticles();
-  const items = articles.filter((article) => article.category.toLowerCase() === label.toLowerCase());
+  const items = await getPublishedArticlesByCategory(label);
 
   return (
     <main className="container">
