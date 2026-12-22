@@ -359,6 +359,7 @@ export async function getPublishedArticlesByCategory(category: string): Promise<
 
 export async function searchPublishedArticles(query: string, date: string): Promise<PublishedStory[]> {
   const term = query.trim();
+  if (!term && !date) return [];
   let newsroom: PublishedStory[] = [];
 
   if (isNeonContentDatabase()) {
