@@ -215,6 +215,72 @@ export async function getActiveAdvertisements(placement: Advertisement["placemen
 const PUBLIC_ARTICLE_SELECT_FIELDS = "id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at";
 const ARTICLE_DETAIL_SELECT_FIELDS = PUBLIC_ARTICLE_SELECT_FIELDS.replace("excerpt,", "excerpt,body_html,");
 
+export type PublishedArticleRoute = {
+  url: string;
+  publishedAt: string;
+  updatedAt: string;
+};
+
+export async function getPublishedArticleRouteRecords(): Promise<PublishedArticleRoute[]> {
+  type RouteRow = {
+    slug: string;
+    public_path: string | null;
+    published_at: string | Date;
+    updated_at: string | Date;
+  };
+  let newsroom: PublishedArticleRoute[] = [];
+
+  if (isNeonContentDatabase()) {
+    const rows = await queryNeon<RouteRow>(
+      `select slug, public_path, published_at, updated_at
+       from public.articles
+       where status in ('published', 'scheduled')
+         and published_at is not null and published_at <= now()
+       order by published_at desc`,
+    );
+    newsroom = rows.map((row) => ({
+      url: newsroomUrl(row),
+      publishedAt: databaseDateToIso(row.published_at),
+      updatedAt: databaseDateToIso(row.updated_at),
+    }));
+  } else {
+    const supabase = publicSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("articles")
+        .select("slug,public_path,published_at,updated_at")
+        .in("status", ["published", "scheduled"])
+        .not("published_at", "is", null)
+        .lte("published_at", new Date().toISOString())
+        .order("published_at", { ascending: false });
+      if (!error && data) {
+        newsroom = (data as RouteRow[]).map((row) => ({
+          url: newsroomUrl(row),
+          publishedAt: databaseDateToIso(row.published_at),
+          updatedAt: databaseDateToIso(row.updated_at),
+        }));
+      }
+    }
+  }
+
+  const byPath = new Map<string, PublishedArticleRoute>();
+  for (const record of newsroom) byPath.set(normalizePublicPath(record.url), record);
+  for (const article of liveArticles) {
+    const legacy = mapLegacyArticle(article);
+    const path = normalizePublicPath(legacy.url);
+    if (!byPath.has(path)) {
+      byPath.set(path, {
+        url: legacy.url,
+        publishedAt: legacy.publishedAt,
+        updatedAt: legacy.updatedAt,
+      });
+    }
+  }
+  return [...byPath.values()].sort(
+    (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
+  );
+}
+
 export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> {
   if (isNeonContentDatabase()) {
     const rows = await queryNeon<DbArticle>(
