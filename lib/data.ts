@@ -240,6 +240,50 @@ export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> 
   return (data as DbArticle[]).map(mapDbArticle);
 }
 
+export async function getLatestPublishedArticles(limit = 18): Promise<PublishedStory[]> {
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
+  let newsroom: PublishedStory[] = [];
+
+  if (isNeonContentDatabase()) {
+    const rows = await queryNeon<DbArticle>(
+      `select ${PUBLIC_ARTICLE_SELECT_FIELDS}
+       from public.articles
+       where status in ('published', 'scheduled')
+         and published_at is not null and published_at <= now()
+       order by published_at desc
+       limit $1`,
+      [safeLimit],
+    );
+    newsroom = rows.map(mapDbArticle);
+  } else {
+    const supabase = publicSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("articles")
+        .select(PUBLIC_ARTICLE_SELECT_FIELDS)
+        .in("status", ["published", "scheduled"])
+        .not("published_at", "is", null)
+        .lte("published_at", new Date().toISOString())
+        .order("published_at", { ascending: false })
+        .limit(safeLimit);
+      if (!error && data) newsroom = (data as DbArticle[]).map(mapDbArticle);
+    }
+  }
+
+  const newsroomByPath = new Map<string, PublishedStory>();
+  for (const article of newsroom) {
+    const path = normalizePublicPath(article.url);
+    if (!newsroomByPath.has(path)) newsroomByPath.set(path, article);
+  }
+  const adoptedPaths = new Set(newsroomByPath.keys());
+  const blogger = liveArticles
+    .map(mapLegacyArticle)
+    .filter((article) => !adoptedPaths.has(normalizePublicPath(article.url)));
+  return [...newsroomByPath.values(), ...blogger]
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .slice(0, safeLimit);
+}
+
 export function normalizePublicPath(value: string) {
   const trimmed = value.trim();
   if (!trimmed) return "";
