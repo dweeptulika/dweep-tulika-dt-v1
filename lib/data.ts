@@ -70,7 +70,7 @@ type DbArticle = {
   public_path?: string | null;
   author: string;
   excerpt: string;
-  body_html: string;
+  body_html?: string | null;
   featured_image: string | null;
   featured_image_alt: string | null;
   featured_image_caption: string | null;
@@ -212,12 +212,13 @@ export async function getActiveAdvertisements(placement: Advertisement["placemen
   if (error || !data) return [];
   return data.map((ad) => ({ id: ad.id, name: ad.name, advertiser: ad.advertiser, imageUrl: ad.image_url, targetUrl: ad.target_url, placement: ad.placement }));
 }
+const PUBLIC_ARTICLE_SELECT_FIELDS = "id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at";
+const ARTICLE_DETAIL_SELECT_FIELDS = PUBLIC_ARTICLE_SELECT_FIELDS.replace("excerpt,", "excerpt,body_html,");
+
 export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> {
   if (isNeonContentDatabase()) {
     const rows = await queryNeon<DbArticle>(
-      `select id, title, slug, category, source, legacy_id, legacy_url, public_path,
-              author, excerpt, body_html, featured_image, featured_image_alt, featured_image_caption, seo_title, meta_description,
-              social_image, published_at, updated_at
+      `select ${PUBLIC_ARTICLE_SELECT_FIELDS}
        from public.articles
        where status in ('published', 'scheduled')
          and published_at is not null and published_at <= now()
@@ -230,7 +231,7 @@ export async function getPublishedNewsroomArticles(): Promise<PublishedStory[]> 
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("articles")
-    .select("id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at")
+    .select(PUBLIC_ARTICLE_SELECT_FIELDS)
     .in("status", ["published", "scheduled"])
     .not("published_at", "is", null)
     .lte("published_at", new Date().toISOString())
@@ -269,7 +270,7 @@ export async function getAllPublishedArticles(): Promise<PublishedStory[]> {
 export async function getPublishedNewsroomArticleByPath(year: string, month: string, slug: string): Promise<PublishedStory | null> {
   const normalizedSlug = slug.replace(/\.html$/, "");
   const requestedPath = `/${year}/${month}/${normalizedSlug}.html`;
-  const selectFields = "id,title,slug,category,source,legacy_id,legacy_url,public_path,author,excerpt,body_html,featured_image,featured_image_alt,featured_image_caption,seo_title,meta_description,social_image,published_at,updated_at";
+  const selectFields = ARTICLE_DETAIL_SELECT_FIELDS;
   if (isNeonContentDatabase()) {
     const pathRows = await queryNeon<DbArticle>(
       `select ${selectFields} from public.articles
