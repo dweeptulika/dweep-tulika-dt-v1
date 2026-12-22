@@ -483,7 +483,7 @@ export async function getPublishedNewsDatesForMonth(month: string): Promise<stri
   const end = new Date(Date.UTC(year, monthNumber, 1));
   const startIso = start.toISOString();
   const endIso = end.toISOString();
-  let dates = new Set<string>();
+  const dates = new Set<string>();
 
   if (isNeonContentDatabase()) {
     const rows = await queryNeon<{ published_date: string | Date }>(
