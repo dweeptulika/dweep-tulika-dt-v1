@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
+import { unstable_cache } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
-import { getAllPublishedArticles } from "@/lib/data";
+import { getLatestPublishedArticles, getPublishedNewsDatesForMonth, searchPublishedArticles } from "@/lib/data";
+
+const getCachedLatest = unstable_cache(getLatestPublishedArticles, ["search-latest"], { revalidate: 60 });
+const getCachedSearch = unstable_cache(searchPublishedArticles, ["search-results"], { revalidate: 60 });
+const getCachedMonthDates = unstable_cache(getPublishedNewsDatesForMonth, ["search-month-dates"], { revalidate: 300 });
 
 export const metadata: Metadata = { title: "Search", description: "Search Dweep Tulika news and reports.", alternates: { canonical: "/search" }, robots: { index: false, follow: true } };
 
@@ -12,6 +17,16 @@ function ArticleImage({ src, title }: { src: string | null; title: string }) {
   return <div className="storyImage"><Image src={src} alt={title} fill sizes="(max-width: 800px) 100vw, 400px" /></div>;
 }
 function isoDate(value: string) { const d = new Date(value); return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10); }
+function isValidDateParam(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+function isValidMonthParam(value: string) {
+  if (!/^\d{4}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}-01T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 7) === value;
+}
 function monthKey(value: string) { return isoDate(value).slice(0, 7); }
 function monthLabel(month: string) {
   const [year, mon] = month.split("-").map(Number);
@@ -35,16 +50,16 @@ function buildCalendar(month: string) {
 export default async function Search({ searchParams }: { searchParams: Promise<{ q?: string; date?: string; month?: string }> }) {
   const { q = "", date = "", month } = await searchParams;
   const query = q.trim().toLowerCase();
-  const articles = await getAllPublishedArticles();
-  const newest = articles[0]?.publishedAt || new Date().toISOString();
-  const selectedMonth = /^\d{4}-\d{2}$/.test(month || "") ? month! : monthKey(newest);
-  const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
+  const latest = await getCachedLatest(1);
+  const newest = latest[0]?.publishedAt || new Date().toISOString();
+  const selectedMonth = isValidMonthParam(month || "") ? month! : monthKey(newest);
+  const selectedDate = isValidDateParam(date) ? date : "";
 
-  const matching = articles.filter((article) => {
-    const text = [article.title, article.excerpt, article.author, article.category, ...article.labels].join(" ").toLowerCase();
-    return (!query || text.includes(query)) && (!selectedDate || isoDate(article.publishedAt) === selectedDate);
-  });
-  const datesWithNews = new Set(articles.filter((a) => monthKey(a.publishedAt) === selectedMonth).map((a) => isoDate(a.publishedAt)));
+  const [matching, datesInMonth] = await Promise.all([
+    getCachedSearch(query, selectedDate),
+    getCachedMonthDates(selectedMonth),
+  ]);
+  const datesWithNews = new Set(datesInMonth);
   const cells = buildCalendar(selectedMonth);
   const previousMonth = shiftMonth(selectedMonth, -1);
   const nextMonth = shiftMonth(selectedMonth, 1);

@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 import { canonicalSiteUrl } from "@/lib/seo";
-import { getAllPublishedArticles } from "@/lib/data";
+import { getPublishedArticleRouteRecords } from "@/lib/data";
 
 export const revalidate = 300;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const articles = await getAllPublishedArticles();
+  const articles = await getPublishedArticleRouteRecords();
   const uniqueArticles = [...new Map(articles.map((article) => [canonicalSiteUrl(article.url), article])).values()];
   const staticPaths = [
     { path: "/", priority: 1, changeFrequency: "daily" as const },

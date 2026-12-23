@@ -1,4 +1,4 @@
-import { getAllPublishedArticles } from "@/lib/data";
+import { getPublishedArticlesSince } from "@/lib/data";
 import { canonicalSiteUrl } from "@/lib/seo";
 
 export const revalidate = 300;
@@ -17,7 +17,7 @@ function escapeXml(value: string) {
 export async function GET() {
   const now = Date.now();
   const cutoff = now - NEWS_WINDOW_MS;
-  const articles = await getAllPublishedArticles();
+  const articles = await getPublishedArticlesSince(new Date(cutoff).toISOString());
 
   const recentArticles = articles
     .filter((article) => {
