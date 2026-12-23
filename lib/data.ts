@@ -400,7 +400,14 @@ export async function getPublishedArticlesByCategory(category: string): Promise<
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
+function isValidIsoDate(value: string) {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 export async function searchPublishedArticles(query: string, date: string): Promise<PublishedStory[]> {
+  date = isValidIsoDate(date) ? date : "";
   const term = query.trim();
   // Treat search operators as ordinary punctuation, not SQL/PostgREST wildcards.
   const safeTerm = term.replace(/[%,()_]/g, " ").trim();
@@ -479,6 +486,7 @@ function isoDateForData(value: string) {
 }
 
 export async function getPublishedNewsDatesForMonth(month: string): Promise<string[]> {
+  if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) return [];
   const [year, monthNumber] = month.split("-").map(Number);
   const start = new Date(Date.UTC(year, monthNumber - 1, 1));
   const end = new Date(Date.UTC(year, monthNumber, 1));
