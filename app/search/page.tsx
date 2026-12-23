@@ -18,12 +18,12 @@ function ArticleImage({ src, title }: { src: string | null; title: string }) {
 }
 function isoDate(value: string) { const d = new Date(value); return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10); }
 function isValidDateParam(value: string) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 function isValidMonthParam(value: string) {
-  if (!/^\\d{4}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}-01T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 7) === value;
 }
@@ -52,8 +52,8 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
   const query = q.trim().toLowerCase();
   const latest = await getCachedLatest(1);
   const newest = latest[0]?.publishedAt || new Date().toISOString();
-  const selectedMonth = /^\d{4}-\d{2}$/.test(month || "") ? month! : monthKey(newest);
-  const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
+  const selectedMonth = isValidMonthParam(month || "") ? month! : monthKey(newest);
+  const selectedDate = isValidDateParam(date) ? date : "";
 
   const [matching, datesInMonth] = await Promise.all([
     getCachedSearch(query, selectedDate),
