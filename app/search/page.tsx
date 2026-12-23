@@ -17,6 +17,16 @@ function ArticleImage({ src, title }: { src: string | null; title: string }) {
   return <div className="storyImage"><Image src={src} alt={title} fill sizes="(max-width: 800px) 100vw, 400px" /></div>;
 }
 function isoDate(value: string) { const d = new Date(value); return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10); }
+function isValidDateParam(value: string) {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+function isValidMonthParam(value: string) {
+  if (!/^\\d{4}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}-01T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 7) === value;
+}
 function monthKey(value: string) { return isoDate(value).slice(0, 7); }
 function monthLabel(month: string) {
   const [year, mon] = month.split("-").map(Number);
